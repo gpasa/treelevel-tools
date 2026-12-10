@@ -9,6 +9,10 @@
 //   });
 //   r.code, r.hepmc, r.stdout, r.stderr, r.seconds     (options.bytes : r.hepmcBytes, un Uint8Array, à la place de r.hepmc)
 //
+// options.binary (avec options.bytes) : le pilote écrit events.tlev, le binaire de TreeLevel (Protocol/TLEV.md), et
+// r.hepmcBytes en porte les octets ; quatre fois moins de mémoire que le texte. runJob le demande quand la sortie du
+// travail (job.json, « output ») finit par .tlev et qu'il n'y a qu'une partie à tirer.
+//
 // options.onProgress(fraction), facultatif : le pilote dit où il en est (lignes « progress n N » de sa sortie
 // d'erreur, demandées par TREELEVEL_PROGRESS) ; elles vont à onProgress et pas au journal. Un lanceur dans un
 // Web Worker les fait suivre à la page pendant que Pythia tourne.
@@ -66,7 +70,8 @@
         if (options.onProgress) m.ENV.TREELEVEL_PROGRESS = "1";
       }],
     });
-    var args = options.plan ? ["--job", "job.json", "--plan"] : ["--job", "job.json", "--out", "events.hepmc"];
+    var outName = options.binary && options.bytes ? "events.tlev" : "events.hepmc";
+    var args = options.plan ? ["--job", "job.json", "--plan"] : ["--job", "job.json", "--out", outName];
     if (options.part) args.push("--part", options.part, "--seed-offset", String(options.seedOffset || 0));
     var code;
     try { code = module.callMain(args); }
@@ -75,15 +80,33 @@
     // centaines de Mo, et leur chaîne JavaScript (deux octets par caractère) dépassait ce qu'un iPad tient.
     var hepmc = null, hepmcBytes = null;
     try {
-      if (options.bytes) hepmcBytes = module.FS.readFile("/job/events.hepmc");
-      else hepmc = module.FS.readFile("/job/events.hepmc", { encoding: "utf8" });
+      if (options.bytes) hepmcBytes = module.FS.readFile("/job/" + outName);
+      else hepmc = module.FS.readFile("/job/" + outName, { encoding: "utf8" });
     } catch (e) {}
     return { code: code, hepmc: hepmc, hepmcBytes: hepmcBytes, stdout: stdout, stderr: stderr, seconds: (performance.now() - started) / 1000 };
+  }
+
+  // Le binaire de TreeLevel : les têtes d'enregistrement disent les événements, l'enregistrement « S » la section
+  // efficace finale ; rien n'est décomprimé.
+  function summaryOfTlev(bytes) {
+    var view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), at = 8, events = 0, sigma = null, error = 0;
+    while (at + 20 <= bytes.length) {
+      var kind = bytes[at], stored = view.getUint32(at + 8, true);
+      if (kind === 69) break;                                                  // « E » : la fin
+      if (kind === 66) events += view.getUint32(at + 12, true);                // « B » : un paquet
+      if (kind === 83 && stored === 16 && at + 36 <= bytes.length) {           // « S » : σ et son erreur, en pb
+        sigma = view.getFloat64(at + 20, true); error = view.getFloat64(at + 28, true);
+      }
+      at += 20 + stored;
+    }
+    if (!events || sigma === null) return null;
+    return { events: events, sigma: sigma, error: error };
   }
 
   // Le résumé sur les octets : les lignes « E » comptées, et le dernier GenCrossSection lu dans la fin du fichier.
   function summaryOfBytes(bytes) {
     if (!bytes || !bytes.length) return null;
+    if (bytes.length >= 8 && bytes[0] === 84 && bytes[1] === 76 && bytes[2] === 69 && bytes[3] === 86) return summaryOfTlev(bytes);
     var events = 0;
     for (var i = 0; i + 2 < bytes.length; i++) {
       if (bytes[i] === 10 && bytes[i + 1] === 69 && bytes[i + 2] === 32) events++;
@@ -167,8 +190,9 @@
       // Une seule partie et options.bytes : le résultat reste en octets de bout en bout. Deux parties se
       // réunissent événement par événement, sur le texte.
       var asBytes = !!options.bytes && plan.parts.length === 1;
+      var binary = asBytes && /\.tlev$/.test(job.output || "");
       var r = await run({ base: options.base, job: options.job, files: options.files, hadrons: hadrons,
-                          part: part || null, seedOffset: i, onProgress: report, bytes: asBytes });
+                          part: part || null, seedOffset: i, onProgress: report, bytes: asBytes, binary: binary });
       log += (part ? "=== " + part + "\n" : "") + r.stdout + r.stderr;
       var s = asBytes ? summaryOfBytes(r.hepmcBytes) : summary(r.hepmc);
       if (r.code !== 0 || !(r.hepmc || r.hepmcBytes) || !s) {
@@ -187,5 +211,5 @@
     return { ok: true, hepmc: m.hepmc, events: m.events, sigma: m.sigma, error: m.error, log: log, seconds: seconds };
   }
 
-  global.TreeLevelPythiaRunner = { run: run, runJob: runJob };
+  global.TreeLevelPythiaRunner = { run: run, runJob: runJob, formats: ["hepmc", "tlev"] };
 })(typeof window !== "undefined" ? window : globalThis);

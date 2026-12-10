@@ -46,8 +46,9 @@ ifdef WITH_HEPMC3
   FLAGS += -DTREELEVEL_WITH_HEPMC3 $(HEPMC)
 endif
 
-# Le binaire d'événements (.tlev) est comprimé par la zlib du système.
-FLAGS += -DTREELEVEL_ZLIB -lz
+# Le binaire d'événements (.tlev) est comprimé par la zlib du système. C++17 en dernier : certains
+# pythia8-config (8.318 sous Linux) ajoutent -std=c++11, qui l'emporterait sur CXXFLAGS.
+FLAGS += -DTREELEVEL_ZLIB -lz -std=c++17
 
 treelevel-pythia: main.cpp JobCard.h TreeLevelEvents.h
 	$(CXX) $(CXXFLAGS) $< -o $@ $(FLAGS)

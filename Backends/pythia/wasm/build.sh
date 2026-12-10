@@ -31,7 +31,8 @@ if [ ! -f "$LIB" ]; then
   emar rcs "$LIB" "$SORTIE"/obj/*.o
 fi
 
-COMMUN="-O3 -std=c++17 -fexceptions -I$PYTHIA/include -I$ICI/.. -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=8MB"
+# zlib, le port d'Emscripten : le binaire d'événements (.tlev) en deflate, quatre fois moins de mémoire que le texte.
+COMMUN="-O3 -std=c++17 -fexceptions -I$PYTHIA/include -I$ICI/.. -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=8MB -sUSE_ZLIB=1 -DTREELEVEL_ZLIB"
 case "$CIBLE" in
   node)
     em++ $COMMUN "$ICI/../main.cpp" "$LIB" -o "$SORTIE/treelevel-pythia.js" \

@@ -63,7 +63,7 @@
 
 namespace {
 
-const char* kEngineVersion = "0.5.0";
+const char* kEngineVersion = "0.6.0";
 const int kProtocolVersion = 2;
 /// Where the image keeps its generators: $PREFIX, set by the Dockerfile, or the usual place.
 const std::string kPrefix = [] {

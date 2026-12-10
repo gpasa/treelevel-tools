@@ -262,7 +262,8 @@ int main(int argc, char* argv[]) {
     if (a == "--version") { std::cout << PYTHIA_VERSION << std::endl; return 0; }
     // Ce que ce pilote sait faire, pour qu'un hôte sache s'il peut lui confier la carte.
     // « spacetime » : il sait placer partons et hadrons dans la zone d'interaction (clé spaceTime du travail).
-    if (a == "--features") { std::cout << "job spacetime" << std::endl; return 0; }
+    // « tlev » : il écrit le binaire de TreeLevel quand --out finit par .tlev (Protocol/TLEV.md).
+    if (a == "--features") { std::cout << "job spacetime tlev" << std::endl; return 0; }
     if (a == "--config" && i + 1 < argc) config = argv[++i];
     else if (a == "--out" && i + 1 < argc) out = argv[++i];
     else if (a == "--job" && i + 1 < argc) jobPath = argv[++i];
