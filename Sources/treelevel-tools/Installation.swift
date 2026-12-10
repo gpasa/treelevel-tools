@@ -333,6 +333,8 @@ enum Installation {
         } else {
             caps.spaceTimeGenerators = []
         }
+        // Le moteur C++ de cette installation écrit le binaire de TreeLevel quand on le lui demande.
+        caps.eventFormats = ["hepmc", "tlev"]
         return caps
     }
 
@@ -348,6 +350,7 @@ enum Installation {
         caps.versions = [:]
         caps.colliderChannels = [:]
         caps.spaceTimeGenerators = []
+        caps.eventFormats = nil
         guard let container = container(),
               let fromImage = imageCapabilities(container.docker, container.image) else { return caps }
         for generator in fromImage.generators {
@@ -359,6 +362,8 @@ enum Installation {
             if !familles.isEmpty { caps.colliderChannels?[generator.rawValue] = familles }
             if fromImage.spaceTimeGenerators?.contains(generator.rawValue) == true { caps.spaceTimeGenerators?.append(generator.rawValue) }
         }
+        // C'est le moteur de l'image qui écrit le fichier : ce qu'elle annonce, rien de plus.
+        caps.eventFormats = fromImage.eventFormats
         return caps
     }
 

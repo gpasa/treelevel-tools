@@ -59,6 +59,7 @@
 #endif
 
 #include "JobCard.h"
+#include "TreeLevelEvents.h"
 
 namespace {
 
@@ -347,6 +348,13 @@ struct Summary { int events = 0; std::optional<double> sigma, error; };
 /// Events counted in a HepMC file, and the cross section it carries (the last one written).
 Summary summary(const std::string& path) {
   Summary s;
+  // Le binaire de TreeLevel : ses têtes d'enregistrement disent tout, sans rien décomprimer.
+  if (tlev::isBinary(path)) {
+    const tlev::Summary t = tlev::summary(path);
+    s.events = int(t.events);
+    if (t.crossSection) { s.sigma = t.crossSection->first; s.error = t.crossSection->second; }
+    return s;
+  }
   std::ifstream in(path);
   std::string line;
   while (std::getline(in, line)) {
@@ -572,6 +580,9 @@ std::string capabilitiesJSON(const Capabilities& c) {
   o << ",\n  \"spaceTimeGenerators\" : [";
   for (size_t k = 0; k < c.spaceTimeGenerators.size(); ++k) o << (k ? ", " : "") << jsonString(c.spaceTimeGenerators[k]);
   o << "]";
+  // Les formats que ce moteur sait écrire : « tlev », le binaire de TreeLevel, quand le travail demande un .tlev.
+  // Un hôte qui ne trouve pas la clé (moteur plus ancien) demande du texte.
+  o << ",\n  \"eventFormats\" : [\"hepmc\", \"tlev\"]";
   o << "\n}\n";
   return o.str();
 }
@@ -587,6 +598,11 @@ public:
     generator_ = job_["generator"].str("passthrough");
     input_ = job_["input"].str("events.lhe");
     output_ = job_["output"].str("events.hepmc");
+    // Demandé en .tlev, le fichier sort dans le binaire de TreeLevel : le pilote de Pythia l'écrit directement,
+    // le texte des autres (Herwig, Sherpa, WHIZARD, le passage sans gerbe) s'écrit sous text_ et se convertit à
+    // la fin (deliver). Un hôte plus ancien qui ne demande rien de tel reçoit le même texte qu'avant.
+    binary_ = output_.size() > 5 && output_.compare(output_.size() - 5, 5, ".tlev") == 0;
+    text_ = binary_ ? stem(output_) + ".hepmc" : output_;
     events_ = int(job_["events"].num(0));
     seed_ = (long long)job_["seed"].num(0) % 900000000LL;
     process_ = jobcard::readProcess(job_["hardProcess"]);
@@ -615,7 +631,8 @@ public:
   }
 
 private:
-  std::string folder_, id_, generator_, input_, output_;
+  std::string folder_, id_, generator_, input_, output_, text_;
+  bool binary_ = false;
   Value job_, launch_;
   int number_ = 1;
   jobcard::Process process_;
@@ -639,8 +656,24 @@ private:
     return out;
   }
 
+  /// Le texte d'un générateur récrit en binaire quand le travail l'a demandé ; ne fait rien sinon, ni la seconde
+  /// fois. Un pilote plus ancien qui a écrit du texte sous le nom .tlev est converti sur place.
+  bool deliver() {
+    if (!binary_) return true;
+    const std::string out = join(folder_, output_), text = join(folder_, text_);
+    std::string source;
+    if (isFile(text)) source = text;
+    else if (isFile(out) && !tlev::isBinary(out)) source = out;
+    if (source.empty()) return true;
+    const std::string target = source == out ? out + ".part" : out;
+    if (tlev::convert(source, target) < 0) return false;
+    std::remove(source.c_str());
+    return target == out || replaceFile(target, out);
+  }
+
   /// What a generator wrote, counted, and the job finished with it.
   bool finishFromOutput(const std::string& name, std::optional<std::pair<double, double>> sigma = std::nullopt) {
+    if (!deliver()) return failed("cannot write " + output_);
     Summary sum = summary(join(folder_, output_));
     if (sum.events <= 0) return failed(name + " wrote no event — see engine.log");
     if (sigma) { sum.sigma = sigma->first; sum.error = sigma->second; }
@@ -664,6 +697,7 @@ private:
   }
 
   bool finished(int written, std::optional<double> sigma, std::optional<double> error, const std::string& version) {
+    if (!deliver()) return failed("cannot write " + output_);
     Status s = base();
     s.state = "finished";
     s.eventsWritten = written;
@@ -702,6 +736,7 @@ private:
     logFile.close();
     if (code != 0) return failed(name + " stopped with code " + std::to_string(code) + " — see engine.log");
     if (!finishNow) return true;
+    if (!deliver()) return failed("cannot write " + output_);
     Summary sum = summary(join(folder_, output_));
     if (sum.events <= 0) return failed(name + " wrote no event — see engine.log");
     if (crossSection) if (auto read = crossSection(printed)) { sum.sigma = read->first; sum.error = read->second; }
@@ -720,7 +755,7 @@ private:
 
   bool passthrough() {
     LheFile f = readLesHouches(join(folder_, input_));
-    if (!writeHepMC(f, join(folder_, output_))) return failed("cannot write " + output_);
+    if (!writeHepMC(f, join(folder_, text_))) return failed("cannot write " + text_);
     return finished(int(f.events.size()), f.crossSection, std::nullopt,
                     std::string("TreeLevel Tools ") + kEngineVersion + " (sans gerbe)");
   }
@@ -778,7 +813,7 @@ private:
     if (sa.events <= 0 || sb.events <= 0 || !sa.sigma || !sb.sigma || *sa.sigma + *sb.sigma <= 0)
       return failed("one of the two configurations produced nothing — see engine.log");
     const bool equal = job_["hardProcess"]["mixEqualShares"].flag(false);
-    const int written = merge(join(folder_, a), join(folder_, b), join(folder_, output_), events_, *sa.sigma, *sb.sigma,
+    const int written = merge(join(folder_, a), join(folder_, b), join(folder_, text_), events_, *sa.sigma, *sb.sigma,
                               sa.error.value_or(0), sb.error.value_or(0), equal);
     if (written <= 0) return failed("the two samples could not be put together");
     std::remove(join(folder_, a).c_str());
@@ -874,7 +909,7 @@ private:
        << "set /Herwig/Analysis/HepMCFile:PrintEvent " << events_ << "\n"
        << "set /Herwig/Analysis/HepMCFile:Format GenEvent\n"
        << "set /Herwig/Analysis/HepMCFile:Units GeV_mm\n"
-       << "set /Herwig/Analysis/HepMCFile:Filename " << output_ << "\n";
+       << "set /Herwig/Analysis/HepMCFile:Filename " << text_ << "\n";
     const std::string extra = job_["extraSettings"].str();
     if (!extra.empty()) in << extra << "\n";
     in << "saverun job EventGenerator\n";
@@ -1041,7 +1076,7 @@ private:
     // La section efficace du journal porte son erreur d'intégration ; celle du fichier n'en a pas.
     auto fromLog = whizardCrossSection(readFile(join(folder_, "engine.log")));
     if (fromLog) f.crossSection = fromLog->first;
-    if (!writeHepMC(f, join(folder_, output_))) return failed("cannot write " + output_);
+    if (!writeHepMC(f, join(folder_, text_))) return failed("cannot write " + text_);
     return finished(int(f.events.size()), f.crossSection, fromLog ? std::optional<double>(fromLog->second) : std::nullopt, name);
   }
 
@@ -1113,7 +1148,7 @@ private:
     auto [code, out] = inShell("gzip -dc " + quote(packed) + " > " + quote(lhe));
     if (code != 0) return failed("cannot unpack " + packed + ": " + firstLine(out));
     LheFile f = readLesHouches(lhe);
-    if (!writeHepMC(f, join(folder_, output_))) return failed("cannot write " + output_);
+    if (!writeHepMC(f, join(folder_, text_))) return failed("cannot write " + text_);
     return finished(int(f.events.size()), f.crossSection, std::nullopt, name + " (niveau partonique)");
   }
 };

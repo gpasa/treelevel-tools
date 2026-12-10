@@ -6,12 +6,12 @@
 #                -t ghcr.io/gpasa/treelevel-tools:0.4.0-dev .
 ARG BASE=ghcr.io/gpasa/treelevel-tools:0.3.0
 FROM ${BASE} AS build
-RUN apt-get update && apt-get install -y --no-install-recommends g++ && rm -rf /var/lib/apt/lists/*
-COPY Backends/pythia/main.cpp Backends/pythia/JobCard.h Backends/engine/engine.cpp /src/
+RUN apt-get update && apt-get install -y --no-install-recommends g++ zlib1g-dev && rm -rf /var/lib/apt/lists/*
+COPY Backends/pythia/main.cpp Backends/pythia/JobCard.h Backends/pythia/TreeLevelEvents.h Backends/engine/engine.cpp /src/
 RUN mkdir -p /out \
-    && g++ -O2 -std=c++17 -I/src /src/engine.cpp -o /out/treelevel-tools \
-    && g++ -O2 -std=c++17 -I/src /src/main.cpp -o /out/treelevel-pythia \
-         -I"$PREFIX/include" -L"$PREFIX/lib" -lpythia8 -Wl,-rpath,"$PREFIX/lib"
+    && g++ -O2 -std=c++17 -DTREELEVEL_ZLIB -I/src /src/engine.cpp -o /out/treelevel-tools -lz \
+    && g++ -O2 -std=c++17 -DTREELEVEL_ZLIB -I/src /src/main.cpp -o /out/treelevel-pythia \
+         -I"$PREFIX/include" -L"$PREFIX/lib" -lpythia8 -Wl,-rpath,"$PREFIX/lib" -lz
 
 FROM ${BASE}
 COPY --from=build /out/treelevel-tools /usr/local/bin/treelevel-tools

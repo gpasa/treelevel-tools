@@ -26,6 +26,8 @@
 #include <string>
 #include <sys/stat.h>
 #include <map>
+#include <memory>
+#include <optional>
 #include <vector>
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -38,6 +40,7 @@
 #endif
 #include "Pythia8/Pythia.h"
 #include "JobCard.h"
+#include "TreeLevelEvents.h"
 #ifdef TREELEVEL_WITH_HEPMC3
 #include "Pythia8Plugins/HepMC3.h"
 #endif
@@ -90,14 +93,22 @@ std::string dataPath() {
 
 /// Minimal HepMC3 (Asciiv3) writer: one vertex per particle with two mothers, a parent id otherwise.
 /// The syntax is the one TreeLevel reads back and the one Pythia's own writer produces.
+/// Asked for a file ending in .tlev, it writes the same structure as TreeLevel's binary (TreeLevelEvents.h): the
+/// doubles as Pythia holds them, five times smaller than the text.
 class HepMCWriter {
 public:
-  explicit HepMCWriter(const std::string& path) : out(path) {
+  explicit HepMCWriter(const std::string& path)
+      : binary_(path.size() > 5 && path.compare(path.size() - 5, 5, ".tlev") == 0) {
+    if (binary_) { tlev_ = std::make_unique<tlev::Writer>(path); return; }
+    out.open(path);
     out << "HepMC::Version 3.02.00\n" << "HepMC::Asciiv3-START_EVENT_LISTING\n";
     out << std::scientific << std::setprecision(10);
   }
-  ~HepMCWriter() { out << "HepMC::Asciiv3-END_EVENT_LISTING\n"; }
-  bool good() const { return out.good(); }
+  ~HepMCWriter() {
+    if (binary_) tlev_->finish(final_);
+    else out << "HepMC::Asciiv3-END_EVENT_LISTING\n";
+  }
+  bool good() const { return binary_ ? tlev_->good() : out.good(); }
 
   /// The cross section as it stands once the run is over, which is not the one the last event carried: Pythia
   /// normalises in `stat()`, after the loop. The two agree to a fraction of a percent over tens of thousands
@@ -105,6 +116,7 @@ public:
   /// trying things out. Readers keep the last attribute they meet, so writing it here settles the matter.
   void finalCrossSection(double crossSectionPb, double errorPb) {
     const double error = (errorPb > 0 && errorPb < crossSectionPb) ? errorPb : 0.0;
+    if (binary_) { final_ = std::make_pair(crossSectionPb, error); return; }
     out << "A 0 GenCrossSection " << number_(crossSectionPb) << " " << number_(error) << " -1 -1\n";
   }
 
@@ -116,6 +128,7 @@ public:
     // quand les faisceaux ont une taille. Sinon le raccourci « particule mère » suffit, et le lecteur place
     // la fille où la mère est née.
     const int n = event.size() - 1;
+    tlev::Event binary;
     std::vector<std::string> vertices;
     std::map<std::pair<int, int>, int> vertexOf;
     std::map<std::pair<int, int>, Pythia8::Vec4> vertexAt;   // where each vertex was written
@@ -148,17 +161,29 @@ public:
           // le sien par un attribut, que TreeLevel fait primer sur la position du vertex.
           const Pythia8::Vec4 at = vertexAt[key];
           if ((here - at).pAbs() > 0 || here.e() != at.e()) {
+            if (binary_) { binary.own.push_back({int32_t(i), here.px(), here.py(), here.pz(), here.e()}); }
+            else {
             auto fine = [](double x) { char b[40]; snprintf(b, sizeof b, "%.15e", x); return std::string(b); };
             attributes += "A " + std::to_string(i) + " production " + fine(here.px()) + " " + fine(here.py()) + " "
                         + fine(here.pz()) + " " + fine(here.e()) + "\n";
+            }
           }
         } else if (m2 > m1 || moved) {
+          if (binary_) {
+            tlev::Vertex v;
+            for (int m = m1; m <= m2; ++m) v.incoming.push_back(m);
+            v.placed = !(here.px() == 0 && here.py() == 0 && here.pz() == 0 && here.e() == 0);
+            if (v.placed) { v.x = here.px(); v.y = here.py(); v.z = here.pz(); v.t = here.e(); }
+            binary.vertices.push_back(std::move(v));
+            vertices.emplace_back();
+          } else {
           std::string list;
           for (int m = m1; m <= m2; ++m) list += (list.empty() ? "" : ",") + std::to_string(m);
           // Écrit juste avant sa première fille : ses mères, d'indice plus petit, sont déjà écrites — ce que
           // demande la bibliothèque HepMC3.
           vertices.push_back("V " + std::to_string(-(int)vertices.size() - 1) + " 0 [" + list + "]" + position(here) + "\n");
           particles += vertices.back();
+          }
           parent = -(int)vertices.size();
           vertexOf[key] = parent;
           vertexAt[key] = here;
@@ -166,16 +191,32 @@ public:
           parent = m1;
         }
       }
+      // Le statut : pour ce qui porte une couleur, et pour tout le processus dur (21 à 29) — les e⁺e⁻ incidents
+      // d'une machine à leptons n'en portent pas, et il faut pourtant les reconnaître.
+      const int st = std::abs(p.status());
+      const bool withStatus = p.col() > 0 || p.acol() > 0 || (st >= 21 && st <= 29);
+      if (binary_) {
+        binary.add(parent, p.id(), status, p.px(), p.py(), p.pz(), p.e(), p.m());
+        if (p.col() > 0) binary.flow1.back() = p.col();
+        if (p.acol() > 0) binary.flow2.back() = p.acol();
+        if (withStatus) binary.generatorStatus.back() = st;
+        continue;
+      }
       particles += "P " + std::to_string(i) + " " + std::to_string(parent) + " " + std::to_string(p.id()) + " ";
       particles += number_(p.px()) + " " + number_(p.py()) + " " + number_(p.pz()) + " " + number_(p.e()) + " "
                  + number_(p.m()) + " " + std::to_string(status) + "\n";
       if (p.col() > 0) attributes += "A " + std::to_string(i) + " flow1 " + std::to_string(p.col()) + "\n";
       if (p.acol() > 0) attributes += "A " + std::to_string(i) + " flow2 " + std::to_string(p.acol()) + "\n";
-      // Le statut : pour ce qui porte une couleur, et pour tout le processus dur (21 à 29) — les e⁺e⁻ incidents
-      // d'une machine à leptons n'en portent pas, et il faut pourtant les reconnaître.
-      const int st = std::abs(p.status());
-      if (p.col() > 0 || p.acol() > 0 || (st >= 21 && st <= 29))
-        attributes += "A " + std::to_string(i) + " pythia_status " + std::to_string(st) + "\n";
+      if (withStatus) attributes += "A " + std::to_string(i) + " pythia_status " + std::to_string(st) + "\n";
+    }
+    if (binary_) {
+      binary.weight = weight;
+      if (processCode > 0) { binary.processCode = processCode; binary.processName = processName; }
+      binary.hasCrossSection = true;
+      binary.crossSection = crossSectionPb;
+      binary.crossSectionError = (errorPb > 0 && errorPb < crossSectionPb) ? errorPb : 0.0;
+      tlev_->append(std::move(binary));
+      return;
     }
     out << "E " << number << " " << vertices.size() << " " << n << "\n";
     out << "U GEV MM\n";
@@ -205,6 +246,9 @@ private:
     return buffer;
   }
   std::ofstream out;
+  bool binary_ = false;
+  std::unique_ptr<tlev::Writer> tlev_;
+  std::optional<std::pair<double, double>> final_;
 };
 
 }  // namespace

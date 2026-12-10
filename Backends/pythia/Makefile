@@ -46,7 +46,10 @@ ifdef WITH_HEPMC3
   FLAGS += -DTREELEVEL_WITH_HEPMC3 $(HEPMC)
 endif
 
-treelevel-pythia: main.cpp JobCard.h
+# Le binaire d'événements (.tlev) est comprimé par la zlib du système.
+FLAGS += -DTREELEVEL_ZLIB -lz
+
+treelevel-pythia: main.cpp JobCard.h TreeLevelEvents.h
 	$(CXX) $(CXXFLAGS) $< -o $@ $(FLAGS)
 
 install: treelevel-pythia

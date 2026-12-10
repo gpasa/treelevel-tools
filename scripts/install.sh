@@ -8,7 +8,7 @@ DEST="$APPS/TreeLevel Tools.app"
 
 /usr/bin/swift build -c release
 # Le moteur C++ : les cartes de tous les générateurs, les mêmes que dans l'image Linux.
-/usr/bin/clang++ -O2 -std=c++17 -I Backends/pythia Backends/engine/engine.cpp -o .build/release/treelevel-engine
+/usr/bin/clang++ -O2 -std=c++17 -DTREELEVEL_ZLIB -I Backends/pythia Backends/engine/engine.cpp -o .build/release/treelevel-engine -lz
 (cd App && xcodegen generate >/dev/null)
 xcodebuild -project App/TreeLevelMCEngine.xcodeproj -scheme TreeLevelMCEngine -configuration Release \
   -derivedDataPath App/build CODE_SIGNING_ALLOWED=NO | grep -E "error:|BUILD"

@@ -30,6 +30,9 @@ public enum MCEngineProtocol {
     public static let inputFileName = "events.lhe"
     public static let statusFileName = "status.json"
     public static let outputFileName = "events.hepmc"
+    /// Le même fichier dans le binaire de TreeLevel (`TLEV.md`), demandé à un moteur qui l'annonce
+    /// (`MCCapabilities.writesBinaryEvents`). Le lecteur reconnaît le format au contenu, pas au nom.
+    public static let binaryOutputFileName = "events.tlev"
     public static let logFileName = "engine.log"
     /// Bundle identifier of the engine application, and the URL scheme it answers to.
     ///
@@ -310,6 +313,10 @@ public struct MCCapabilities: Codable, Equatable {
     /// Les générateurs qui savent placer partons et hadrons dans la zone d'interaction (clé `spaceTime` du
     /// travail), par nom brut. Absent chez un moteur antérieur à la 1.4 : aucun.
     public var spaceTimeGenerators: [String]? = nil
+    /// Les formats d'événements que le moteur sait écrire : « hepmc », et « tlev », le binaire de TreeLevel, quand
+    /// le nom de sortie du travail finit par .tlev. Absent chez un moteur antérieur à la 0.6 : du texte seulement.
+    public var eventFormats: [String]? = nil
+    public var writesBinaryEvents: Bool { eventFormats?.contains("tlev") == true }
     public init(engineVersion: String, generators: [MCJob.Generator]) {
         self.engineVersion = engineVersion
         self.generators = generators
