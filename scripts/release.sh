@@ -67,7 +67,8 @@ say "Command line tool"
 # Universels, comme l'application : un iMac Intel les exécute aussi (la 0.4.0 publiée d'abord ne les
 # avait qu'en arm64 — rien ne tournait sur Intel).
 /usr/bin/swift build -c release --arch arm64 --arch x86_64
-BIN=.build/apple/Products/Release
+# Le dossier des produits universels change selon SwiftPM (.build/apple, puis .build/out depuis macOS 27) : on le demande.
+BIN=$(/usr/bin/swift build -c release --arch arm64 --arch x86_64 --show-bin-path)
 # Le moteur C++ : les cartes de tous les générateurs, les mêmes que dans l'image Linux.
 /usr/bin/clang++ -O2 -std=c++17 -arch arm64 -arch x86_64 -mmacosx-version-min=13.0 -I Backends/pythia \
   Backends/engine/engine.cpp -o "$BIN/treelevel-engine"
