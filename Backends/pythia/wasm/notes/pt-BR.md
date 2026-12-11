@@ -6,6 +6,8 @@ ele. O app executa o módulo em uma visualização web, sem enviar nada a lugar 
 
 O que este módulo sabe fazer: `$FEATURES`. "spacetime": situar pártons e hádrons na zona de interação, que o
 TreeLevel mostra no femtômetro.
+"tlev": escrever os eventos no formato binário do TreeLevel, que o TreeLevel 1.10 pede e que é quatro vezes mais leve
+que o texto HepMC; as versões anteriores continuam recebendo o texto HepMC.
 
 | arquivo | função |
 |---|---|

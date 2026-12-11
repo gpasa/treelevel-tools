@@ -6,6 +6,8 @@ fait tourner dans une vue web, sans rien envoyer nulle part.
 
 Ce que ce module sait faire : `$FEATURES`. « spacetime » : placer partons et hadrons dans la zone d'interaction,
 que TreeLevel montre au femtomètre.
+« tlev » : écrire les événements dans le format binaire de TreeLevel, que TreeLevel 1.10 demande et qui est quatre fois
+moins lourd que le texte HepMC ; les versions précédentes reçoivent toujours le texte HepMC.
 
 | fichier | rôle |
 |---|---|

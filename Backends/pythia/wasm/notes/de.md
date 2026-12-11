@@ -6,6 +6,8 @@ Aktualisierung an, sobald eine neuere Version erscheint, und prüft jede Datei g
 
 Was dieses Modul kann: `$FEATURES`. „spacetime“: Partonen und Hadronen in der Wechselwirkungszone platzieren, die
 TreeLevel auf Femtometerskala zeigt.
+„tlev“: die Ereignisse im Binärformat von TreeLevel schreiben, das von TreeLevel 1.10 verlangt wird und ein
+Viertel so groß ist wie HepMC-Text; frühere Versionen erhalten weiterhin HepMC-Text.
 
 | Datei | Rolle |
 |---|---|

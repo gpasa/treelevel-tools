@@ -1,6 +1,6 @@
 模块版本：**$MODULE** — Pythia **$PYTHIA_VERSION**，与 TreeLevel Tools $MODULE 的通用驱动程序一起编译为 WebAssembly。本页面始终保持同一名称：iPad 上的 TreeLevel（1.4 及更高版本）从这里获取最新版本，从 `module.json` 读取其版本号并显示在设置中，有更新的版本发布时提供更新，并按照 `module.json` 给出的指纹校验每个文件。它在网页视图中运行该模块，不向任何地方发送任何内容。
 
-本模块的功能：`$FEATURES`。“spacetime”：将部分子和强子放置在相互作用区中，TreeLevel 以飞米尺度显示。
+本模块的功能：`$FEATURES`。“spacetime”：将部分子和强子放置在相互作用区中，TreeLevel 以飞米尺度显示。“tlev”：以 TreeLevel 的二进制格式写出事件，这是 TreeLevel 1.10 要求的格式，体积只有 HepMC 文本的四分之一；更早的版本仍然收到 HepMC 文本。
 
 | 文件 | 作用 |
 |---|---|

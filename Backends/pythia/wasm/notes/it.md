@@ -6,6 +6,8 @@ modulo in una vista web, senza inviare nulla da nessuna parte.
 
 Ciò che questo modulo sa fare: `$FEATURES`. «spacetime»: collocare partoni e adroni nella zona di interazione, che
 TreeLevel mostra alla scala del femtometro.
+«tlev»: scrivere gli eventi nel formato binario di TreeLevel, che TreeLevel 1.10 richiede e che è quattro volte più
+leggero del testo HepMC; le versioni precedenti continuano a ricevere il testo HepMC.
 
 | file | ruolo |
 |---|---|

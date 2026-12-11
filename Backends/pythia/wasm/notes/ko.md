@@ -1,6 +1,7 @@
 모듈 버전: **$MODULE** — Pythia **$PYTHIA_VERSION**, TreeLevel Tools $MODULE의 공통 드라이버와 함께 WebAssembly로 컴파일했습니다. 이 페이지는 항상 같은 이름을 유지합니다. iPad용 TreeLevel(1.4 이상)은 여기서 최신 버전을 가져오고, `module.json`에서 그 번호를 읽어 설정에 표시하며, 더 새로운 버전이 게시되면 업데이트를 제안하고, 각 파일을 `module.json`이 제시하는 지문과 대조합니다. 모듈은 웹 보기 안에서 실행되며 어디로도 아무것도 보내지 않습니다.
 
 이 모듈이 할 수 있는 것: `$FEATURES`. ‘spacetime’: 파톤과 하드론을 상호작용 영역에 배치하는 것으로, TreeLevel은 이를 펨토미터 규모로 보여 줍니다.
+‘tlev’: 사건을 TreeLevel의 바이너리 형식으로 기록하는 것으로, TreeLevel 1.10이 요청하는 이 형식은 크기가 HepMC 텍스트의 4분의 1입니다. 이전 버전은 여전히 HepMC 텍스트를 받습니다.
 
 | 파일 | 역할 |
 |---|---|
