@@ -33,6 +33,8 @@ for arg in "$@"; do
 done
 
 say() { printf '\n\033[1m%s\033[0m\n' "$*"; }
+# Universel = arm64 et x86_64. Le lipo de macOS 27 n'accepte plus qu'une architecture par « -verify_arch » : on lit la liste.
+universal() { local a; a=" $(lipo -archs "$1" 2>/dev/null) "; [[ $a == *" arm64 "* && $a == *" x86_64 "* ]]; }
 
 # --- Checks -----------------------------------------------------------------
 security find-identity -v -p codesigning | grep -q "$IDENTITY" || {
@@ -83,7 +85,7 @@ cp -R "$APP_SRC" "$APP"
 cp "$BIN/treelevel-tools" "$APP/Contents/MacOS/treelevel-tools"
 cp "$BIN/treelevel-engine" "$APP/Contents/MacOS/treelevel-engine"
 for f in "$APP/Contents/MacOS/"*; do
-  lipo "$f" -verify_arch arm64 x86_64 || { echo "$f n'est pas universel" >&2; exit 1; }
+  universal "$f" || { echo "$f n'est pas universel" >&2; exit 1; }
 done
 
 # --- Modules -----------------------------------------------------------------
@@ -116,7 +118,7 @@ while IFS= read -r -d '' f; do
   # Les objets .o de CalcHEP sont séparés exprès par architecture (la notarisation refuse un .o universel) ;
   # ld_n choisit celui de la machine.
   case "$(file -b "$f")" in *"Mach-O"*object*) continue ;; *Mach-O*) ;; *) continue ;; esac
-  lipo "$f" -verify_arch arm64 x86_64 2>/dev/null || BAD_BIN="$BAD_BIN
+  universal "$f" || BAD_BIN="$BAD_BIN
   pas universel   ${f#$APP/}"
   for v in $(vtool -show-build "$f" 2>/dev/null | awk '$1=="minos"{print $2}'); do
     [ "$(printf '%s\n13.0\n' "$v" | sort -V | tail -1)" = "13.0" ] || BAD_BIN="$BAD_BIN
